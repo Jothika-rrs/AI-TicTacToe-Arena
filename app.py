@@ -2,57 +2,100 @@
 import streamlit as st
 import random
 
+# ================= CONFIG =================
 st.set_page_config(
-    page_title="AI Tic Tac Toe Arena",
+    page_title="AI ARENA PRO",
     page_icon="🎮",
     layout="centered"
 )
 
-# ---------- DESIGN ----------
+# ================= DESIGN =================
 st.markdown("""
 <style>
 .stApp {
-    background: linear-gradient(135deg,#101020,#202044);
+    background: radial-gradient(circle at top, #25204e, #0b1020 65%);
     color: white;
 }
+.block-container {
+    max-width: 850px;
+    padding-top: 2rem;
+}
 h1 {
-    text-align:center;
-    color:#00E5FF;
-    font-size:42px;
+    text-align: center;
+    color: #00eaff;
+    font-size: 48px !important;
+    font-weight: 900 !important;
+    text-shadow: 0 0 22px #00cfff;
 }
 .subtitle {
-    text-align:center;
-    color:#C4C4DD;
-    margin-bottom:25px;
+    text-align: center;
+    color: #bfc9e8;
+    font-size: 16px;
+    margin-bottom: 25px;
+}
+div[data-testid="stMetric"] {
+    background: linear-gradient(145deg,#22294b,#151a32);
+    border: 1px solid #48568a;
+    padding: 15px;
+    border-radius: 15px;
+}
+div[data-testid="stMetricValue"] {
+    color: #00eaff;
 }
 div.stButton > button {
-    width:100%;
-    height:85px;
-    font-size:30px;
-    font-weight:bold;
-    border-radius:15px;
-    background:#29294A;
-    color:white;
-    border:1px solid #55558A;
+    width: 100%;
+    height: 90px;
+    border-radius: 16px;
+    font-size: 32px;
+    font-weight: 900;
+    background: linear-gradient(145deg,#252d52,#171e39);
+    color: #00eaff;
+    border: 2px solid #52618e;
+    transition: 0.2s;
 }
 div.stButton > button:hover {
-    background:#41417A;
-    color:#00E5FF;
-    border:1px solid #00E5FF;
+    background: #343e70;
+    border: 2px solid #00eaff;
+    box-shadow: 0 0 18px #00cfff;
+}
+div[data-testid="stAlert"] {
+    border-radius: 14px;
+}
+hr {
+    border-color: #424c78;
 }
 </style>
 """, unsafe_allow_html=True)
 
-# ---------- GAME LOGIC ----------
+# ================= WINNING PATTERNS =================
 WINS = [
-    (0,1,2),(3,4,5),(6,7,8),
-    (0,3,6),(1,4,7),(2,5,8),
-    (0,4,8),(2,4,6)
+    (0,1,2), (3,4,5), (6,7,8),
+    (0,3,6), (1,4,7), (2,5,8),
+    (0,4,8), (2,4,6)
 ]
 
+# ================= SESSION STATE =================
+defaults = {
+    "board": [""] * 9,
+    "scores": {"You": 0, "AI": 0, "Draw": 0},
+    "history": [],
+    "finished": False,
+    "message": "",
+    "mode": "Player vs AI",
+    "level": "Impossible",
+    "turn": "X",
+    "ai_explanation": "Waiting for your move.",
+    "rounds": 0
+}
+
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value.copy() if isinstance(value, (list, dict)) else value
+
+# ================= GAME LOGIC =================
 def get_winner(board):
     for line in WINS:
-        a,b,c = line
+        a, b, c = line
         if board[a] == board[b] == board[c] != "":
             return board[a], line
     return None, None
@@ -61,9 +104,9 @@ def minimax(board, is_ai, depth=0):
     result, _ = get_winner(board)
 
     if result == "O":
-        return 10-depth
+        return 10 - depth
     if result == "X":
-        return depth-10
+        return depth - 10
     if "" not in board:
         return 0
 
@@ -72,7 +115,7 @@ def minimax(board, is_ai, depth=0):
     for i in range(9):
         if board[i] == "":
             board[i] = "O" if is_ai else "X"
-            scores.append(minimax(board, not is_ai, depth+1))
+            scores.append(minimax(board, not is_ai, depth + 1))
             board[i] = ""
 
     return max(scores) if is_ai else min(scores)
@@ -93,159 +136,165 @@ def best_move(board):
 
     return move
 
-def ai_move():
-    board = st.session_state.board
+def choose_ai_move(board, level):
     empty = [i for i in range(9) if board[i] == ""]
 
-    if not empty:
-        return
-
-    level = st.session_state.level
-
     if level == "Easy":
-        move = random.choice(empty)
+        return random.choice(empty), "AI selected a random available position."
 
-    elif level == "Medium":
-        move = None
-
-        # Win if possible
+    if level == "Medium":
+        # Check whether AI can win
         for i in empty:
             board[i] = "O"
-            if get_winner(board)[0] == "O":
-                move = i
+            won = get_winner(board)[0] == "O"
             board[i] = ""
-            if move is not None:
-                break
+            if won:
+                return i, "AI found a winning move."
 
-        # Block player if necessary
-        if move is None:
-            for i in empty:
-                board[i] = "X"
-                if get_winner(board)[0] == "X":
-                    move = i
-                board[i] = ""
-                if move is not None:
-                    break
+        # Block the player's winning move
+        for i in empty:
+            board[i] = "X"
+            player_wins = get_winner(board)[0] == "X"
+            board[i] = ""
+            if player_wins:
+                return i, "AI blocked your winning move."
 
-        if move is None:
-            move = random.choice(empty)
+        move = random.choice(empty)
+        return move, "AI selected a strategic available position."
 
+    # Impossible: optimal Minimax
+    move = best_move(board)
+
+    board[move] = "O"
+    if get_winner(board)[0] == "O":
+        reason = "AI selected a winning move."
     else:
-        move = best_move(board)
+        board[move] = "X"
+        if get_winner(board)[0] == "X":
+            reason = "AI blocked a possible winning move."
+        elif move == 4:
+            reason = "AI selected the center for strategic advantage."
+        else:
+            reason = "AI evaluated future possibilities using Minimax."
 
-    if move is not None:
-        board[move] = "O"
-        st.session_state.history.append(f"AI played position {move+1}")
-
-def play(i):
-    if st.session_state.finished:
-        return
-
-    board = st.session_state.board
-
-    if board[i] != "":
-        return
-
-    board[i] = st.session_state.turn
-    st.session_state.history.append(
-        f"Player {st.session_state.turn} played position {i+1}"
-    )
-
-    result, _ = get_winner(board)
-
-    if result:
-        st.session_state.finished = True
-        st.session_state.message = f"Player {result} wins!"
-        st.session_state.scores[result] += 1
-        return
-
-    if "" not in board:
-        st.session_state.finished = True
-        st.session_state.message = "It's a Draw!"
-        st.session_state.scores["Draw"] += 1
-        return
-
-    if st.session_state.mode == "Player vs AI":
-        ai_move()
-    else:
-        st.session_state.turn = (
-            "O" if st.session_state.turn == "X" else "X"
-        )
-
-    result, _ = get_winner(board)
-
-    if result:
-        st.session_state.finished = True
-        st.session_state.message = (
-            "AI wins!" if st.session_state.mode == "Player vs AI"
-            else f"Player {result} wins!"
-        )
-        st.session_state.scores[result] += 1
-
-    elif "" not in board:
-        st.session_state.finished = True
-        st.session_state.message = "It's a Draw!"
-        st.session_state.scores["Draw"] += 1
+    board[move] = ""
+    return move, reason
 
 def reset_game():
     st.session_state.board = [""] * 9
+    st.session_state.history = []
     st.session_state.finished = False
     st.session_state.message = ""
     st.session_state.turn = "X"
-    st.session_state.history = []
+    st.session_state.ai_explanation = "Waiting for your move."
 
-# ---------- SESSION STATE ----------
-defaults = {
-    "board": [""] * 9,
-    "scores": {"X": 0, "O": 0, "Draw": 0},
-    "finished": False,
-    "message": "",
-    "turn": "X",
-    "history": []
-}
+def finish_game():
+    result, _ = get_winner(st.session_state.board)
 
-for key, value in defaults.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+    if result == "X":
+        st.session_state.finished = True
+        st.session_state.message = (
+            "🎉 YOU WIN!" if st.session_state.mode == "Player vs AI"
+            else "🎉 PLAYER X WINS!"
+        )
+        st.session_state.scores["You"] += 1
 
-# ---------- HEADER ----------
-st.markdown("<h1>🎮 AI ARENA</h1>", unsafe_allow_html=True)
+    elif result == "O":
+        st.session_state.finished = True
+        st.session_state.message = (
+            "🤖 AI WINS!" if st.session_state.mode == "Player vs AI"
+            else "🎉 PLAYER O WINS!"
+        )
+        if st.session_state.mode == "Player vs AI":
+            st.session_state.scores["AI"] += 1
+        else:
+            st.session_state.scores["You"] += 1
+
+    elif "" not in st.session_state.board:
+        st.session_state.finished = True
+        st.session_state.message = "🤝 IT'S A DRAW!"
+        st.session_state.scores["Draw"] += 1
+
+    if st.session_state.finished:
+        st.session_state.rounds += 1
+
+def player_move(i):
+    board = st.session_state.board
+
+    if st.session_state.finished or board[i] != "":
+        return
+
+    player = st.session_state.turn
+    board[i] = player
+    st.session_state.history.append(f"Player {player}: Position {i+1}")
+
+    finish_game()
+
+    if st.session_state.finished:
+        return
+
+    if st.session_state.mode == "Player vs AI":
+        move, reason = choose_ai_move(board, st.session_state.level)
+        board[move] = "O"
+        st.session_state.ai_explanation = reason
+        st.session_state.history.append(f"AI: Position {move+1}")
+        finish_game()
+    else:
+        st.session_state.turn = "O" if player == "X" else "X"
+
+# ================= HEADER =================
+st.markdown("<h1>🎮 AI ARENA PRO</h1>", unsafe_allow_html=True)
 st.markdown(
-    '<p class="subtitle">Challenge the Intelligence. Beat the AI.</p>',
+    '<p class="subtitle">THINK • PLAY • OUTSMART THE AI</p>',
     unsafe_allow_html=True
 )
 
-# ---------- SETTINGS ----------
+st.markdown("### ⚙️ GAME CONTROL")
+
 mode = st.selectbox(
-    "Game Mode",
-    ["Player vs AI", "Two Players"]
+    "Choose Game Mode",
+    ["Player vs AI", "Two Players"],
+    key="mode_select"
 )
 
 level = st.selectbox(
-    "AI Difficulty",
+    "AI Intelligence Level",
     ["Easy", "Medium", "Impossible"],
-    disabled=(mode == "Two Players")
+    index=2,
+    disabled=(mode == "Two Players"),
+    key="level_select"
 )
 
-if mode != st.session_state.get("mode", mode):
+if mode != st.session_state.mode:
     st.session_state.mode = mode
-    st.session_state.level = level
     reset_game()
 
-st.session_state.mode = mode
 st.session_state.level = level
 
-# ---------- SCOREBOARD ----------
-c1,c2,c3 = st.columns(3)
+# ================= SCOREBOARD =================
+st.markdown("### 🏆 LIVE SCOREBOARD")
 
-c1.metric("PLAYER X", st.session_state.scores["X"])
-c2.metric("PLAYER O / AI", st.session_state.scores["O"])
-c3.metric("DRAWS", st.session_state.scores["Draw"])
+a, b, c = st.columns(3)
+a.metric("YOU / PLAYER X", st.session_state.scores["You"])
+b.metric(
+    "AI / PLAYER O",
+    st.session_state.scores["AI"] if mode == "Player vs AI"
+    else st.session_state.scores["You"]
+)
+c.metric("DRAWS", st.session_state.scores["Draw"])
+
+total = st.session_state.rounds
+win_rate = (
+    st.session_state.scores["You"] / total * 100
+    if total else 0
+)
+
+st.progress(int(win_rate), text=f"Player X win rate: {win_rate:.1f}%")
 
 st.divider()
 
-# ---------- GAME BOARD ----------
-result, winning_line = get_winner(st.session_state.board)
+# ================= GAME BOARD =================
+st.markdown("### 🎯 GAME ZONE")
 
 if st.session_state.finished:
     st.success(st.session_state.message)
@@ -255,58 +304,91 @@ else:
     else:
         st.info(f"Player {st.session_state.turn}'s turn")
 
+result, winning_line = get_winner(st.session_state.board)
+
 for row in range(3):
     cols = st.columns(3)
 
     for col in range(3):
-        i = row*3+col
+        i = row * 3 + col
         value = st.session_state.board[i]
 
-        label = value if value else " "
-
-        if st.session_state.finished and winning_line and i in winning_line:
+        if winning_line and i in winning_line:
             label = f"🏆 {value}"
+        elif value == "X":
+            label = "❌"
+        elif value == "O":
+            label = "⭕"
+        else:
+            label = " "
 
         cols[col].button(
             label,
             key=f"cell_{i}",
             disabled=(value != "" or st.session_state.finished),
-            on_click=play,
+            on_click=player_move,
             args=(i,)
         )
 
+# ================= GAME CONTROLS =================
 st.divider()
 
-# ---------- CONTROLS ----------
-a,b = st.columns(2)
+left, right = st.columns(2)
 
-with a:
-    st.button("🔄 NEW GAME", on_click=reset_game, use_container_width=True)
+with left:
+    st.button(
+        "🔄 NEW GAME",
+        use_container_width=True,
+        on_click=reset_game
+    )
 
-with b:
-    if st.button("🏆 RESET SCORES", use_container_width=True):
-        st.session_state.scores = {"X":0, "O":0, "Draw":0}
+with right:
+    if st.button("🧹 RESET SCORES", use_container_width=True):
+        st.session_state.scores = {"You": 0, "AI": 0, "Draw": 0}
+        st.session_state.rounds = 0
         reset_game()
 
-# ---------- MOVE HISTORY ----------
-with st.expander("📜 Move History"):
-    if st.session_state.history:
-        for move in st.session_state.history:
-            st.write("•", move)
-    else:
-        st.write("No moves yet.")
+# ================= AI INSIGHTS =================
+st.markdown("### 🧠 AI INTELLIGENCE CENTER")
 
-# ---------- AI INFORMATION ----------
-with st.expander("🧠 How does the AI work?"):
+st.info(st.session_state.ai_explanation)
+
+with st.expander("How does our AI think?"):
     st.write("""
-    This game uses Artificial Intelligence through the Minimax algorithm.
+    **Minimax Algorithm**
 
-    1. AI checks possible moves.
+    1. AI examines all possible moves.
     2. It predicts future game situations.
-    3. It assigns scores to each possible outcome.
-    4. It selects the best move.
+    3. It evaluates winning, losing and draw outcomes.
+    4. It chooses the move with the best score.
 
-    Impossible mode uses Minimax to play optimally.
+    Impossible mode uses optimal Minimax decision-making.
     """)
-    
-st.caption("AI Tic Tac Toe Arena | Built with Python & Streamlit")
+
+with st.expander("📜 Match History"):
+    if st.session_state.history:
+        for item in st.session_state.history:
+            st.write("•", item)
+    else:
+        st.write("No moves played yet.")
+
+with st.expander("ℹ️ About This Project"):
+    st.write("""
+    **AI ARENA PRO – Intelligent Tic Tac Toe**
+
+    An interactive AI-powered gaming project that demonstrates
+    decision-making through the Minimax algorithm.
+
+    **Technologies:** Python, Streamlit, Artificial Intelligence.
+
+    **Core concept:** Game Theory and Adversarial Search.
+    """)
+
+st.divider()
+
+st.markdown(
+    "<p style='text-align:center;color:#8d9abb;'>"
+    "AI ARENA PRO | PLAY WITH INTELLIGENCE 🚀"
+    "</p>",
+    unsafe_allow_html=True
+)
